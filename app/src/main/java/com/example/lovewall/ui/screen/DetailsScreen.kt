@@ -68,14 +68,29 @@ fun DetailsScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            val suggested = vm.suggestedQuery(msg.text)
+
             ElevatedButton(
-                onClick = { onSearch(vm.suggestedQuery(msg.text)) },
+                onClick = { suggested?.let(onSearch) },
+                enabled = suggested != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Search books for good vibes")
+                Text(
+                    if (suggested != null) "Search books for good vibes"
+                    else "Book suggestions disabled"
+                )
             }
+
+            if (suggested == null) {
+                Text(
+                    "This message contains unsafe language, so book search suggestions are disabled.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
 
             Text(
                 "Tags: " + msg.tags.joinToString(", ").ifBlank { "(none)" },

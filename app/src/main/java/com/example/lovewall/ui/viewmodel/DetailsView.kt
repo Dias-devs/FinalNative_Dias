@@ -45,7 +45,7 @@ class DetailsView @Inject constructor(
     fun toggleLike(id: String) = viewModelScope.launch { messageRepo.toggleLike(id) }
     fun toggleFavorite(id: String) = viewModelScope.launch { favoriteRepo.toggleFavorite(id) }
 
-    fun suggestedQuery(text: String): String = extractKeywords.extract(text)
+    fun suggestedQuery(text: String): String? = extractKeywords.extract(text)
 
     fun delete(id: String, onDone: () -> Unit) {
         viewModelScope.launch {

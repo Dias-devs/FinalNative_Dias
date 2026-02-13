@@ -1,6 +1,7 @@
 package com.example.lovewall.data.repo
 
 import com.example.lovewall.data.firebase.FirebaseMessageDataSource
+import com.example.lovewall.data.firebase.authStateFlow
 import com.example.lovewall.data.local.entity.FavoriteEntity
 import com.example.lovewall.domain.model.Favorite
 import com.example.lovewall.domain.repo.FavoriteRepo
@@ -20,9 +21,12 @@ class FavoriteRepoImpl @Inject constructor(
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
+    private var syncJob: Job? = null
+    private var uidJob: Job? = null
+    private var currentUid: String? = null
 
     override fun observeFavorites(): Flow<List<Favorite>> {
-        val uid = auth.currentUser?.uid ?: return flowOf(emptyList())
+        val uid = auth.currentUser?.uid ?: throw IllegalStateException("Please sign in again.")
         return favoriteDao.observeFavorites(uid).map { list ->
             list.map { it.toDomain() }
         }
@@ -30,26 +34,35 @@ class FavoriteRepoImpl @Inject constructor(
 
     override suspend fun toggleFavorite(messageId: String) {
         firebase.toggleFavorite(messageId)
-        // Firebase listener will refresh Room (startFavoritesSync)
     }
 
     override fun startFavoritesSync() {
-        if (started) return
-        started = true
+        if (uidJob != null) return
 
-        val uid = auth.currentUser?.uid ?: return
+        uidJob = auth.authStateFlow()
+            .onEach { uid ->
+                if (uid == currentUid) return@onEach
 
-        syncScope.launch {
-            firebase.observeFavorites(uid)
-                .catch { /* keep local cache */ }
-                .collect { ids ->
-                    favoriteDao.clear(uid)
-                    val now = System.currentTimeMillis()
-                    ids.forEach { mid ->
-                        favoriteDao.upsert(FavoriteEntity(uid, mid, now))
-                    }
+                syncJob?.cancel()
+                currentUid = uid
+
+                if (uid == null) return@onEach
+
+                syncJob = syncScope.launch {
+                    firebase.observeFavorites(uid)
+                        .catch {  }
+                        .collect { ids ->
+                            favoriteDao.clear(uid)
+                            val now = System.currentTimeMillis()
+                            ids.forEach { mid ->
+                                favoriteDao.upsert(
+                                    FavoriteEntity(uid, mid, now)
+                                )
+                            }
+                        }
                 }
-        }
+            }
+            .launchIn(syncScope)
     }
 }
 
